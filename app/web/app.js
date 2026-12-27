@@ -410,7 +410,12 @@
     if (state.engine && state.engine.ready) {
       pill.classList.remove('is-error');
       pill.classList.add('is-ready');
-      text.textContent = state.engine.kind === 'browser' ? '浏览器引擎已就绪' : '本地引擎已就绪';
+      if (state.engine.kind === 'browser') {
+        const threads = Number(state.engine.threads) || 1;
+        text.textContent = threads > 1 ? `浏览器引擎已就绪 · ${threads} 线程` : '浏览器引擎已就绪 · 单线程';
+      } else {
+        text.textContent = '本地引擎已就绪';
+      }
       pill.title = state.engine.version || 'FFmpeg 已就绪';
       alert.hidden = true;
       dropzone.classList.remove('is-disabled');

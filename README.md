@@ -14,7 +14,8 @@
 
 - 视频**不会上传**，编码都在当前浏览器标签页中完成；关闭页面后内存中的文件会被释放。
 - 首次选择视频时才会加载约 33 MB 的 JavaScript / WebAssembly 引擎，需要保持联网；之后不再依赖服务器。
-- 单个文件上限 **1 GB**，建议不超过 **300 MB**；更大、更长的视频受浏览器内存和单线程性能限制，推荐使用本地完整版。
+- 单个文件上限 **1 GB**，建议不超过 **300 MB**；更大、更长的视频受浏览器内存和浏览器内编码速度限制，推荐使用本地完整版。
+- 在线版会通过同源 Service Worker 启用跨源隔离，自动使用 **多线程 WebAssembly 内核（最多 8 线程）**；浏览器不支持或无法注册 Service Worker 时，自动回退到单线程内核，功能不受影响，但速度会慢一些。
 - 支持三档预设，分辨率 / 帧率 / 编码速度 / 音频调节，CRF 画质优先、指定码率（两遍编码）、目标体积（两遍编码 + 自动校正），以及进度显示、取消和直接下载。
 - 页面由 GitHub Pages 托管，源码在仓库的 `site/` 与 `app/web/` 中；每次推送到 `main` 后由 GitHub Actions 自动构建并发布。
 
@@ -27,8 +28,8 @@
 | | 在线版（GitHub Pages） | 本地完整版 |
 | --- | --- | --- |
 | 开始使用 | 打开网页即可 | 克隆或下载后双击启动脚本 |
-| 压缩引擎 | 浏览器内 ffmpeg.wasm，单线程 | 本机 FFmpeg 9.1，多线程 |
-| 速度 | 较慢，适合中小视频 | 快得多，适合较大或较长视频 |
+| 压缩引擎 | 浏览器内 ffmpeg.wasm，多线程（最多 8 线程；不能隔离时单线程） | 本机 FFmpeg 9.1，多线程 |
+| 速度 | 比单线程版大幅提升，但仍慢于本地版，适合中小视频 | 最快，适合较大或较长视频 |
 | 文件大小 | 最大 1 GB，建议 ≤ 300 MB | 最大 20 GB |
 | 首次联网 | 加载约 33 MB 引擎文件 | 下载约 120 MB 的 FFmpeg（仅首次） |
 | 环境要求 | 支持 WebAssembly 的较新 Edge / Chrome / Firefox | Python 3.9+，Windows 10/11（其他系统可直接运行源码） |
@@ -162,7 +163,7 @@ python server.py          # FFmpeg 已位于 bin/ 或 PATH 时可直接启动
 - **统一转为 H.264 8-bit**：HEVC、VP9、AV1 等输入会被解码后重新编码为 H.264。HDR / 10-bit 素材会被转为 8-bit `yuv420p`，**没有做 HDR→SDR 色调映射**，画面可能偏灰；重要 HDR 素材建议先用专业工具处理。
 - **目标体积是“贴近”而非“精确等于”**：两遍编码后会自动校正，但最终仍受音频编码、码率控制、容器开销与素材影响。多数视频会在 ±5% 内，界面会显示实际偏差与自动校正次数；简单画面可能明显小于目标。
 - **画质优先模式不保证变小**：尤其本身已高度压缩的低码率视频，用 CRF 18 重编码后可能更大。结果页会如实显示体积变化；想进一步控制体积，可以调高 CRF 数值、降低分辨率，或改用“目标体积 / 指定码率”。
-- **耗时**：两遍编码约为一遍的两倍；4K、高帧率、slow/veryslow 会明显更慢。在线版使用单线程 WebAssembly，耗时明显长于本地版；编码期间可点“取消压缩”。
+- **耗时**：两遍编码约为一遍的两倍，目标体积出现自动校正时还会再多一遍；4K、高帧率、slow/veryslow 会明显更慢。在线版使用浏览器内 WebAssembly：多数情况下会启用多线程（最多 8 线程），但速度仍慢于本地版；浏览器无法跨源隔离时会回退为单线程。编码期间可点“取消压缩”，实在急或视频很长时建议用本地完整版。
 - **一次只处理一个视频**：页面按单个文件设计；本地服务端可同时接收多个任务，但界面同一时间只跟踪一个。
 - **刷新或切换页面**会失去进度显示（界面会弹出离开确认）。请先下载结果；本地版也可从 `output/` 获取文件。
 - 界面适合桌面浏览器（Edge / Chrome / Firefox 现代版本）；窄屏与手机宽度已做响应式适配，但真正转码建议在桌面浏览器进行。
@@ -179,7 +180,7 @@ python server.py          # FFmpeg 已位于 bin/ 或 PATH 时可直接启动
 两个可执行文件各约 105 MB，超过 GitHub 单文件 100 MB 的限制，因此不提交进 Git，而由首次启动时自动下载。`bin/FFmpeg-LICENSE.txt` 会随仓库提供。
 
 **在线版为什么比本地版慢？**  
-GitHub Pages 只能托管静态网页，无法运行 Python 服务，所以在线版把 FFmpeg 编译为 WebAssembly 在浏览器里单线程运行。它适合快速压缩中小视频；大文件、长时间视频和高画质慢速编码请使用本地完整版。
+GitHub Pages 只能托管静态网页，无法运行 Python 服务，所以在线版把 FFmpeg 编译为 WebAssembly 在浏览器里运行。原生 FFmpeg 能用满 CPU 指令与线程，浏览器版仍有额外开销。在线版现在会用同源 Service Worker 补上 COOP/COEP 响应头，在支持 SharedArrayBuffer 的浏览器中启用多线程内核（最多 8 线程）；不能启用时回退单线程。以测试机（20 逻辑核，Headless Edge）为例，同一段 10 秒 1080p 样片按默认“均衡”档单遍编码：单线程约 69 秒，8 线程约 9 秒。实际速度取决于 CPU 核心数、视频分辨率/时长、编码档位和是否使用两遍编码。大文件、长时间视频和高画质慢速编码仍建议用本地完整版。
 
 **页面提示“引擎未就绪”？**  
 本地版请确认 `bin/ffmpeg.exe` 和 `bin/ffprobe.exe` 存在，或运行 `python setup_ffmpeg.py`。在线版请检查网络后刷新；引擎文件约 33 MB，首次使用需要等待其加载。
@@ -210,10 +211,11 @@ framepress/
 ├─ site/
 │  ├─ index.html            在线版页面
 │  ├─ web-backend.js        浏览器端 ffmpeg.wasm 后端与 /api 路由
+│  ├─ coi-serviceworker.js  同源 Service Worker：补 COOP/COEP 以启用多线程
 │  ├─ online.css            在线版专属补充样式
 │  ├─ build.mjs             组装静态站点到 site/dist
 │  ├─ preview.mjs           本地预览静态站点
-│  ├─ package.json          @ffmpeg/ffmpeg、@ffmpeg/core、@ffmpeg/util
+│  ├─ package.json          @ffmpeg/ffmpeg、@ffmpeg/core、@ffmpeg/core-mt、@ffmpeg/util
 │  └─ package-lock.json
 ├─ .github/workflows/
 │  └─ pages.yml             自动构建并部署 GitHub Pages
@@ -236,7 +238,7 @@ npm run preview
 # 打开 http://127.0.0.1:4173/
 ```
 
-`npm run build` 会把 `app/web` 的共享界面、`site/` 的在线版后端，以及 npm 安装的 ffmpeg.wasm 运行文件一起复制到 `site/dist/`（约 33.5 MB）。页面只使用 `site/dist` 中的本地资源，不依赖外部 CDN。
+`npm run build` 会把 `app/web` 的共享界面、`site/` 的在线版后端，以及 npm 安装的 ffmpeg.wasm 运行文件（单线程与多线程两套内核）一起复制到 `site/dist/`（约 65 MB）。浏览器每次实际只加载其中一套约 33 MB 的内核；页面只使用 `site/dist` 中的本地资源，不依赖外部 CDN。`coi-serviceworker.js` 来自 [coi-serviceworker](https://github.com/gzuidhof/coi-serviceworker) v0.1.7（MIT），仅做了对 `register()` 返回空值的兼容处理。
 
 ## 测试与验证
 
@@ -257,13 +259,12 @@ python -m unittest tests.e2e_test -v      # 11 项端到端测试，真实调用
 - 竖屏 + 480p + 15 fps + 无音轨目标体积任务
 - 压缩中取消、临时文件清理，以及取消后继续完成新任务
 
-在线版在发布前用 Headless Edge 实测（2026-12）：
+在线版用 Headless Edge 实测（2026-12，测试机 20 逻辑核，使用 8 线程内核）：
 
-- 640×360、6 秒样片目标 **0.30 MB（307 KB）**：两遍编码后自动校正 1 次，实际 **308 KB（315,490 字节）**，偏差 **+0.3%**，命中目标；下载文件经 ffprobe 确认为 640×360 的 H.264 + AAC。
-- 1280×720、1.2 秒短片目标 **0.30 MB（307 KB）**：自动校正 1 次后实际 **303 KB**，偏差 **−1.4%**，命中目标。
-- 720p 样片使用“小体积”预设并改为 480p，输出 854×480、H.264 + AAC、约 349 KB，用时约 8 秒。
-- 指定 700 kbps 两遍编码，实际平均视频码率 **709 kbps**，输出 574 KB。
-- 取消高画质编码任务后引擎可自动重新加载，并成功完成后续压缩；整个过程浏览器控制台无错误。
+- 1920×1080、10 秒样片，默认“均衡”档（CRF 23 / 1080p / medium / AAC 128）：8 线程单遍编码约 **9.1 秒**；同一段样片单线程约 **69.4 秒**，约 **7.6 倍**提速。输出约 6.24 MB，H.264 + AAC。
+- 同一段 1080p 样片目标 **5.00 MB**：两遍编码约 **14.3 秒**，实际 **4.94 MB（5,179,046 字节）**，偏差 **−1.2%**，未触发额外校正；下载文件经 ffprobe 确认为 1920×1080 H.264 + AAC。
+- 1280×720、1.2 秒短片目标 **0.30 MB（307 KB）**：自动校正 2 次后实际 **311 KB**，偏差 **+1.3%**，命中目标。
+- 阻断 Service Worker 时界面会显示“浏览器引擎已就绪 · 单线程”，并自动回退到单线程内核，仍可正常压缩；多线程与单线程两条路径浏览器控制台均无错误。
 
 手工验证示例（本地版）：一个 6 秒、640×360、30 fps 的样片，设置目标 **1.0 MB**，两遍编码后实际文件为 **1,055,797 字节（约 1.007 MB）**，相对目标偏差约 **+0.7%**，无需校正。
 
@@ -271,7 +272,7 @@ python -m unittest tests.e2e_test -v      # 11 项端到端测试，真实调用
 
 - 本地版后端使用 Python 标准库 `http.server`（多线程，仅监听 `127.0.0.1`），上传使用原始字节流，任务进度通过轮询 JSON 获取；取消任务会终止对应 FFmpeg 进程并删除工作目录。
 - 修改状态的本地接口要求自定义请求头 `X-FramePress: 1`，并配合 CSP、`frame-ancestors 'none'` 等响应头，降低被其他网页跨站触发的风险。
-- 在线版在浏览器中覆盖实现同一组 `/api/*` 接口，由 `ffmpeg.wasm` 的 `exec` / `ffprobe` 完成探测与编码；输出通过 Blob URL 下载，视频不会发送到网络。
+- 在线版在浏览器中覆盖实现同一组 `/api/*` 接口，由 `ffmpeg.wasm` 的 `exec` / `ffprobe` 完成探测与编码；输出通过 Blob URL 下载，视频不会发送到网络。`coi-serviceworker.js` 为同源响应补上 COOP/COEP，使支持 SharedArrayBuffer 的浏览器可以加载 `@ffmpeg/core-mt` 多线程内核（最多 8 线程）；无法隔离或内核加载失败时回退到 `@ffmpeg/core` 单线程内核。
 - 转码固定为 `libx264` + AAC；目标体积 / 指定码率使用两遍 ABR，画质优先使用 CRF。目标体积在两遍之后按实际文件大小自动微调码率并复用第一遍日志重跑第二遍，最多 2 次。
 - 在线版由 GitHub Actions 在 Ubuntu 上运行 `npm ci && npm run build`，再通过官方 Pages Actions 发布。
 - 本项目代码以 MIT 许可证发布，见 [LICENSE](LICENSE)。本地版首次运行时下载的 FFmpeg / FFprobe 由 [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) 提供，遵循 GPL 许可证，见 [bin/FFmpeg-LICENSE.txt](bin/FFmpeg-LICENSE.txt)；在线版从 npm 安装 `@ffmpeg/ffmpeg`、`@ffmpeg/core`、`@ffmpeg/util` 0.13.0（MIT / GPL 许可，详见对应 npm 包）。如需再分发相关二进制，请同时遵守 FFmpeg 的许可证要求。

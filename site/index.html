@@ -9,6 +9,9 @@
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./online.css">
+  <!-- GitHub Pages 不能自定义响应头：用同源 Service Worker 补上 COOP/COEP，
+       让浏览器开启跨源隔离，从而使用 SharedArrayBuffer 多线程编码。 -->
+  <script src="./coi-serviceworker.js"></script>
   <script type="module" src="./web-backend.js"></script>
   <script type="module" src="./app.js"></script>
 </head>

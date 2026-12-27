@@ -384,6 +384,7 @@ function correctedTargetBitrate(plan, actualBytes) {
 let ffmpeg = null;
 let enginePromise = null;
 let engineLoading = false;
+let engineThreadsActive = onlineThreads();
 let currentLogs = [];
 let activeJob = null;
 let mediaRecord = null;
@@ -433,22 +434,45 @@ async function ensureEngine() {
       if (typeof WebAssembly === 'undefined') {
         throw new AppError('当前浏览器不支持 WebAssembly，无法运行在线压缩引擎。请换用较新的 Edge / Chrome / Firefox。', 503);
       }
-      const instance = new FFmpeg();
-      instance.on('log', ({ message }) => {
-        currentLogs.push(String(message));
-        if (currentLogs.length > 300) currentLogs.shift();
-      });
-      instance.on('progress', (event) => {
-        if (activeJob) handleFfmpegProgress(activeJob, event);
-      });
       const vendor = new URL('./vendor/', import.meta.url);
-      await instance.load({
-        coreURL: new URL('core/ffmpeg-core.js', vendor).href,
-        wasmURL: new URL('core/ffmpeg-core.wasm', vendor).href,
-        classWorkerURL: new URL('ffmpeg/worker.js', vendor).href,
-      });
-      ffmpeg = instance;
-      return instance;
+      const threads = onlineThreads();
+      // 启用多线程需要 SharedArrayBuffer 和跨源隔离（由 coi-serviceworker.js 提供）。
+      // 如果多线程内核加载失败，自动退回单线程内核，保证在线版仍然可用。
+      const candidates = [];
+      if (threads > 1) candidates.push({ dir: 'core-mt', threads });
+      candidates.push({ dir: 'core', threads: undefined });
+      let lastError = null;
+      for (const candidate of candidates) {
+        const instance = new FFmpeg();
+        instance.on('log', ({ message }) => {
+          currentLogs.push(String(message));
+          if (currentLogs.length > 300) currentLogs.shift();
+        });
+        instance.on('progress', (event) => {
+          if (activeJob) handleFfmpegProgress(activeJob, event);
+        });
+        const config = {
+          coreURL: new URL(`${candidate.dir}/ffmpeg-core.js`, vendor).href,
+          wasmURL: new URL(`${candidate.dir}/ffmpeg-core.wasm`, vendor).href,
+          classWorkerURL: new URL('ffmpeg/worker.js', vendor).href,
+        };
+        if (candidate.threads !== undefined) config.threads = candidate.threads;
+        try {
+          await instance.load(config);
+          ffmpeg = instance;
+          engineThreadsActive = candidate.threads || 1;
+          return instance;
+        } catch (error) {
+          lastError = error;
+          engineThreadsActive = 1;
+          try {
+            await instance.terminate();
+          } catch {
+            // 内核没有成功加载时 terminate 可能报错，忽略即可。
+          }
+        }
+      }
+      throw lastError || new Error('没有可用的编码内核。');
     })();
     enginePromise.catch(() => {
       engineLoading = false;
@@ -463,6 +487,13 @@ async function ensureEngine() {
     engineLoading = false;
     throw new AppError(`在线引擎加载失败，请检查网络后刷新页面重试。（${error.message || error}）`, 503);
   }
+}
+
+function onlineThreads() {
+  if (typeof SharedArrayBuffer === 'undefined') return 1;
+  if (window.crossOriginIsolated !== true) return 1;
+  const cores = Number(navigator.hardwareConcurrency) || 2;
+  return Math.max(2, Math.min(cores, 8));
 }
 
 async function probeInMem(instance, inputName) {
@@ -1003,7 +1034,10 @@ async function handleApi(pathname, method, init) {
       engine: {
         ready: true,
         kind: 'browser',
-        version: 'ffmpeg.wasm 0.13.0 · 视频在浏览器本地处理',
+        threads: engineThreadsActive,
+        version: engineThreadsActive > 1
+          ? `ffmpeg.wasm 0.13.0 · ${engineThreadsActive} 线程 · 视频在浏览器本地处理`
+          : 'ffmpeg.wasm 0.13.0 · 单线程 · 视频在浏览器本地处理',
         message: '',
       },
       config: onlineConfig(),

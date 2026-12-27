@@ -14,7 +14,7 @@ const webDir = join(projectDir, 'app', 'web');
 const dist = join(siteDir, 'dist');
 
 const sharedFiles = ['styles.css', 'app.js', 'favicon.svg'];
-const siteFiles = ['index.html', 'online.css', 'web-backend.js'];
+const siteFiles = ['index.html', 'online.css', 'web-backend.js', 'coi-serviceworker.js'];
 
 async function copyJsFiles(source, target) {
   await mkdir(target, { recursive: true });
@@ -40,6 +40,7 @@ await rm(dist, { recursive: true, force: true });
 await mkdir(join(dist, 'vendor', 'ffmpeg'), { recursive: true });
 await mkdir(join(dist, 'vendor', 'util'), { recursive: true });
 await mkdir(join(dist, 'vendor', 'core'), { recursive: true });
+await mkdir(join(dist, 'vendor', 'core-mt'), { recursive: true });
 
 // 本地完整版与在线版共用同一套界面与交互脚本。
 for (const name of sharedFiles) {
@@ -55,6 +56,7 @@ await copyJsFiles(join(nm, '@ffmpeg', 'ffmpeg', 'dist', 'esm'), join(dist, 'vend
 await copyJsFiles(join(nm, '@ffmpeg', 'util', 'dist', 'esm'), join(dist, 'vendor', 'util'));
 for (const name of ['ffmpeg-core.js', 'ffmpeg-core.wasm']) {
   await cp(join(nm, '@ffmpeg', 'core', 'dist', 'esm', name), join(dist, 'vendor', 'core', name));
+  await cp(join(nm, '@ffmpeg', 'core-mt', 'dist', 'esm', name), join(dist, 'vendor', 'core-mt', name));
 }
 
 // GitHub Pages 对以 _ 开头的文件会做 Jekyll 处理，.nojekyll 用来关闭它。
