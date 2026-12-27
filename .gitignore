@@ -1,0 +1,21 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 运行期产生的临时文件、任务半成品与压缩结果
+data/uploads/
+data/work/
+data/logs/
+output/
+
+# 超过 GitHub 单文件 100 MB 限制的运行文件（首次启动会自动下载）
+bin/*.exe
+bin/ffmpeg
+bin/ffprobe
+
+# 在线版前端依赖与构建结果（GitHub Actions 中构建）
+site/node_modules/
+site/dist/
+
+# 测试临时目录（测试结束后会自动清理）
+tests/tmp/

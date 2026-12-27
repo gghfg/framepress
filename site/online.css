@@ -1,0 +1,26 @@
+/* 在线版专属样式：在共享的 app/web/styles.css 之上做少量补充。 */
+
+.gh-button {
+  text-decoration: none;
+}
+
+.gh-button .icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2.1px;
+}
+
+@media (max-width: 560px) {
+  .gh-button {
+    padding: 6px 8px;
+  }
+
+  .gh-button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}

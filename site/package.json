@@ -1,0 +1,17 @@
+{
+  "name": "framepress-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "帧压 FramePress 在线版：基于 ffmpeg.wasm 的纯前端视频压缩工具",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "preview": "node preview.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@ffmpeg/core": "0.13.0",
+    "@ffmpeg/ffmpeg": "0.13.0",
+    "@ffmpeg/util": "0.13.0"
+  }
+}

@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1014">
+  <meta name="description" content="帧压 FramePress：在本机压缩视频，自由调整分辨率、码率、帧率，支持目标文件大小自动匹配和高中低三档预设。">
+  <title>帧压 FramePress · 本地视频压缩工具</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <!-- 图标库：全部内联，离线可用 -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 40 40">
+      <rect x="3" y="7" width="34" height="26" rx="8"></rect>
+      <path d="M12 14.5l4.5 5.5-4.5 5.5M28 14.5L23.5 20l4.5 5.5M16.5 20h7"></path>
+    </symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24">
+      <path d="M12 16V4m0 0L7 9m5-5 5 5"></path>
+      <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path>
+    </symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24">
+      <path d="M5 12h14m-6-6 6 6-6 6"></path>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14"></path>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18"></path>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M5 12.5l4.5 4.5L19 7"></path>
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M20 12a8 8 0 1 1-2.35-5.65M20 4v5h-5"></path>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"></path>
+      <path d="M9 12l2.2 2.2L15.5 10"></path>
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="5" y="11" width="14" height="9" rx="2"></rect>
+      <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+    </symbol>
+    <symbol id="i-film" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+      <path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"></path>
+    </symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24">
+      <path d="M4 7h9M18 7h2M4 17h2M11 17h9"></path>
+      <circle cx="15.5" cy="7" r="2.5"></circle>
+      <circle cx="8.5" cy="17" r="2.5"></circle>
+    </symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24">
+      <path d="M11 4l1.7 4.8L17.5 10.5l-4.8 1.7L11 17l-1.7-4.8L4.5 10.5l4.8-1.7L11 4z"></path>
+      <path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2z"></path>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 4l9 16H3L12 4z"></path>
+      <path d="M12 10v4.5M12 17.2h.01"></path>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M12 11v5.5M12 7.8h.01"></path>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <path d="M12 7.5V12l3 2"></path>
+    </symbol>
+    <symbol id="i-target" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5"></circle>
+      <circle cx="12" cy="12" r="4.2"></circle>
+      <circle cx="12" cy="12" r="1"></circle>
+    </symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24">
+      <path d="M4 10v4h3l4.5 3.5v-11L7 10H4z"></path>
+      <path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.5a8 8 0 0 1 0 11"></path>
+    </symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24">
+      <path d="M4 10v4h3l4.5 3.5v-11L7 10H4z"></path>
+      <path d="M15.5 9.5l5 5M20.5 9.5l-5 5"></path>
+    </symbol>
+    <symbol id="i-zap" viewBox="0 0 24 24">
+      <path d="M13 3 5.5 13.2H11L10 21l8-10.5h-5.5L13 3z"></path>
+    </symbol>
+  </svg>
+
+  <div class="page-aurora aurora-one" aria-hidden="true"></div>
+  <div class="page-aurora aurora-two" aria-hidden="true"></div>
+  <div class="page-grain" aria-hidden="true"></div>
+
+  <header class="topbar container">
+    <a class="brand" href="/" aria-label="帧压 FramePress 首页">
+      <span class="brand-mark">
+        <svg class="icon brand-icon"><use href="#i-logo"></use></svg>
+      </span>
+      <span class="brand-words">
+        <strong>帧压</strong>
+        <small>FRAMEPRESS</small>
+      </span>
+    </a>
+    <div class="top-actions">
+      <span class="engine-pill" id="enginePill" role="status">
+        <span class="engine-dot"></span>
+        <span id="engineText">正在连接本地引擎…</span>
+      </span>
+      <button class="button-quiet" id="openFolderTop" type="button" title="打开压缩结果保存的文件夹">
+        <svg class="icon"><use href="#i-folder"></use></svg>
+        <span>输出文件夹</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <p class="hero-eyebrow"><span class="eyebrow-line"></span>本地视频压缩 · LOCAL VIDEO COMPRESSOR</p>
+        <h1 id="heroTitle">把视频压小，<br><span class="accent-text">把画质留住。</span></h1>
+        <p class="hero-lede">选一段视频，自己定分辨率与码率，或直接输入想要的大小。帧压会自动算好参数，两遍编码把体积拿捏到位。</p>
+        <div class="hero-facts">
+          <div class="hero-fact">
+            <strong>3 档</strong>
+            <span>默认压缩等级</span>
+          </div>
+          <div class="hero-fact">
+            <strong>2-Pass</strong>
+            <span>目标体积精准匹配</span>
+          </div>
+          <div class="hero-fact">
+            <strong>0 上传</strong>
+            <span>全程本机离线处理</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="hero-visual-glow"></div>
+        <div class="hero-ticket ticket-back">
+          <span>SOURCE</span>
+          <strong>4K</strong>
+          <small>原始画面</small>
+        </div>
+        <div class="hero-ticket ticket-mid">
+          <span>QUALITY</span>
+          <strong>CRF</strong>
+          <small>画质可控</small>
+        </div>
+        <div class="hero-screen">
+          <div class="screen-bar">
+            <span class="screen-dots"><i></i><i></i><i></i></span>
+            <span class="screen-title">FRAMEPRESS / EXPORT</span>
+            <span class="screen-live"><i></i>LOCAL</span>
+          </div>
+          <div class="screen-art">
+            <span class="art-orb art-orb-one"></span>
+            <span class="art-orb art-orb-two"></span>
+            <span class="art-grid"></span>
+            <span class="art-ring"></span>
+            <div class="art-copy">
+              <small>OUTPUT SIZE</small>
+              <strong>更小</strong>
+              <em>画质在线</em>
+            </div>
+          </div>
+          <div class="screen-stats">
+            <div><small>RESOLUTION</small><b>1080p</b></div>
+            <div><small>CODEC</small><b>H.264</b></div>
+            <div><small>ENCODE</small><b>2-Pass</b></div>
+          </div>
+          <div class="screen-progress"><span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace" aria-label="视频压缩工作区">
+      <div class="main-col">
+        <!-- 01 导入 -->
+        <section class="panel upload-panel" id="uploadPanel" aria-labelledby="uploadTitle">
+          <div class="panel-head">
+            <div class="step-title">
+              <span class="step-index">01</span>
+              <div>
+                <h2 id="uploadTitle">导入视频</h2>
+                <p>拖进来，或者从电脑里选一个视频文件</p>
+              </div>
+            </div>
+            <span class="format-note">MP4 · MOV · MKV · AVI · WebM 等</span>
+          </div>
+
+          <div class="engine-alert" id="engineAlert" role="alert" hidden>
+            <svg class="icon"><use href="#i-alert"></use></svg>
+            <div>
+              <strong>压缩引擎还没准备好</strong>
+              <p id="engineAlertText">请检查 FFmpeg 是否安装完整。</p>
+              <code>python setup_ffmpeg.py</code>
+            </div>
+          </div>
+
+          <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="选择或拖入视频文件">
+            <div class="drop-icon-wrap">
+              <span class="drop-ring"></span>
+              <span class="drop-icon">
+                <svg class="icon"><use href="#i-upload"></use></svg>
+              </span>
+            </div>
+            <div class="drop-copy">
+              <strong>把视频拖到这里</strong>
+              <span>或 <em>点击选择文件</em> · 最大 20 GB</span>
+            </div>
+            <span class="drop-meta"><svg class="icon"><use href="#i-shield"></use></svg>仅在本机处理</span>
+            <input id="fileInput" type="file" accept="video/*,.mkv,.mov,.avi,.webm,.m4v,.ts,.flv,.wmv,.mpg,.mpeg,.3gp,.mts,.m2ts" hidden>
+          </div>
+
+          <div class="upload-progress" id="uploadProgress" hidden>
+            <div class="upload-progress-top">
+              <span class="upload-file-icon"><svg class="icon"><use href="#i-film"></use></svg></span>
+              <div class="upload-file-copy">
+                <strong id="uploadName">视频.mp4</strong>
+                <span id="uploadDetail">正在读取视频…</span>
+              </div>
+              <strong class="upload-percent" id="uploadPercent">0%</strong>
+              <button class="button-quiet upload-cancel" id="cancelUploadBtn" type="button">取消</button>
+            </div>
+            <div class="progress-track is-upload" id="uploadTrack" role="progressbar" aria-label="导入进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-fill" id="uploadFill"></div>
+            </div>
+            <p class="upload-note"><svg class="icon"><use href="#i-lock"></use></svg>文件只在本机回环地址内传输，不会上传到互联网。</p>
+          </div>
+
+          <div class="media-card" id="mediaCard" hidden>
+            <div class="thumb-wrap">
+              <img id="mediaThumb" alt="" hidden>
+              <div class="thumb-fallback" id="mediaThumbFallback">
+                <svg class="icon"><use href="#i-film"></use></svg>
+              </div>
+              <span class="thumb-duration" id="mediaDuration">00:00</span>
+            </div>
+            <div class="media-info">
+              <div class="media-title-row">
+                <div class="media-title-copy">
+                  <h3 id="mediaName">视频文件</h3>
+                  <p id="mediaSub">原视频 · 已载入本机</p>
+                </div>
+                <button class="button-soft" id="replaceBtn" type="button">
+                  <svg class="icon"><use href="#i-refresh"></use></svg>
+                  换一个视频
+                </button>
+              </div>
+              <dl class="media-stats">
+                <div><dt>文件大小</dt><dd id="mediaSize">—</dd></div>
+                <div><dt>分辨率</dt><dd id="mediaResolution">—</dd></div>
+                <div><dt>时长</dt><dd id="mediaLength">—</dd></div>
+                <div><dt>帧率</dt><dd id="mediaFps">—</dd></div>
+                <div><dt>视频编码</dt><dd id="mediaCodec">—</dd></div>
+                <div><dt>总码率</dt><dd id="mediaBitrate">—</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <!-- 02 设置 -->
+        <section class="panel settings-panel" id="settingsPanel" aria-labelledby="settingsTitle" hidden>
+          <div class="panel-head">
+            <div class="step-title">
+              <span class="step-index">02</span>
+              <div>
+                <h2 id="settingsTitle">压缩方案</h2>
+                <p>先选一个默认等级，下面的每一项都可以继续微调</p>
+              </div>
+            </div>
+            <span class="status-chip" id="customBadge" hidden>
+              <svg class="icon"><use href="#i-sliders"></use></svg>已微调
+            </span>
+          </div>
+
+          <div class="subsection">
+            <div class="subsection-head">
+              <div>
+                <h3>压缩等级 <span class="h3-note">默认方案</span></h3>
+                <p>高、中、低三档对应不同的画质、体积与编码速度。</p>
+              </div>
+            </div>
+            <div class="level-grid" id="levelGrid" role="radiogroup" aria-label="压缩等级"></div>
+          </div>
+
+          <div class="panel-divider"></div>
+
+          <div class="subsection">
+            <div class="subsection-head">
+              <div>
+                <h3>压缩方式</h3>
+                <p id="modeHint">固定画质，按画面复杂度自动分配码率。</p>
+              </div>
+            </div>
+            <div class="segmented" id="modeTabs" role="tablist" aria-label="压缩方式">
+              <button class="segment is-active" id="modeTab-quality" type="button" role="tab" aria-selected="true" aria-controls="paneQuality" data-mode="quality">
+                <span class="segment-icon"><svg class="icon"><use href="#i-sparkles"></use></svg></span>
+                <span class="segment-copy"><strong>画质优先</strong><small>CRF 恒定质量</small></span>
+                <span class="segment-mark" aria-hidden="true"></span>
+              </button>
+              <button class="segment" id="modeTab-bitrate" type="button" role="tab" aria-selected="false" aria-controls="paneBitrate" data-mode="bitrate">
+                <span class="segment-icon"><svg class="icon"><use href="#i-sliders"></use></svg></span>
+                <span class="segment-copy"><strong>指定码率</strong><small>两遍编码贴近目标</small></span>
+                <span class="segment-mark" aria-hidden="true"></span>
+              </button>
+              <button class="segment" id="modeTab-target" type="button" role="tab" aria-selected="false" aria-controls="paneTarget" data-mode="target">
+                <span class="segment-icon"><svg class="icon"><use href="#i-target"></use></svg></span>
+                <span class="segment-copy"><strong>目标大小</strong><small>自动匹配压缩参数</small></span>
+                <span class="segment-mark" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="mode-body">
+              <div class="mode-pane" id="paneQuality" role="tabpanel" aria-labelledby="modeTab-quality">
+                <div class="quality-row">
+                  <div class="quality-copy">
+                    <span class="pane-label">CRF 画质值</span>
+                    <strong class="quality-value"><span id="crfValue">23</span><small>CRF</small></strong>
+                  </div>
+                  <div class="quality-slider">
+                    <input type="range" id="crfRange" min="14" max="35" step="1" value="23" aria-label="CRF 画质值">
+                    <div class="range-ends">
+                      <span>更小体积</span>
+                      <span class="range-mid">均衡</span>
+                      <span>更高画质</span>
+                    </div>
+                  </div>
+                </div>
+                <p class="pane-hint"><svg class="icon"><use href="#i-info"></use></svg>数字越小越清晰、文件越大。CRF 不固定码率，最终体积由画面复杂度决定。</p>
+              </div>
+
+              <div class="mode-pane" id="paneBitrate" role="tabpanel" aria-labelledby="modeTab-bitrate" hidden>
+                <div class="inline-fields">
+                  <div class="field-block bitrate-field">
+                    <label for="videoBitrate">视频码率</label>
+                    <div class="input-unit">
+                      <input id="videoBitrate" type="number" min="50" max="100000" step="10" inputmode="numeric" autocomplete="off">
+                      <span>kbps</span>
+                    </div>
+                  </div>
+                  <div class="inline-note">
+                    <span>原片视频码率约 <b id="sourceVideoBitrate">—</b></span>
+                    <p>码率越低，文件越小；两遍编码会尽量贴近你指定的平均值。</p>
+                  </div>
+                </div>
+                <div class="quick-row">
+                  <span class="quick-label">快速选择</span>
+                  <div class="quick-chips" id="bitrateChips"></div>
+                </div>
+                <p class="pane-hint"><svg class="icon"><use href="#i-info"></use></svg>预计输出 <b id="bitrateEstimate">—</b>（含音频与封装开销的估算值，实际会略有浮动）。</p>
+              </div>
+
+              <div class="mode-pane" id="paneTarget" role="tabpanel" aria-labelledby="modeTab-target" hidden>
+                <div class="target-row">
+                  <div class="field-block target-field">
+                    <label for="targetSize">目标文件大小</label>
+                    <div class="input-unit input-unit-large">
+                      <input id="targetSize" type="number" min="0.1" step="0.1" inputmode="decimal" autocomplete="off" placeholder="例如 20">
+                      <span>MB</span>
+                    </div>
+                  </div>
+                  <div class="target-note">
+                    <span>原片大小 <b id="targetSourceSize">—</b></span>
+                    <p id="targetFeedback">输入你希望得到的最终文件大小。</p>
+                  </div>
+                </div>
+                <div class="quick-row">
+                  <span class="quick-label">按比例压缩</span>
+                  <div class="quick-chips" id="targetChips"></div>
+                </div>
+                <div class="auto-bitrate" id="autoBitrateBox">
+                  <div class="auto-bitrate-label">
+                    <span class="auto-icon"><svg class="icon"><use href="#i-zap"></use></svg></span>
+                    <div>
+                      <span>自动匹配的视频码率</span>
+                      <small>已扣除音频占用与约 1.5% 的封装开销</small>
+                    </div>
+                  </div>
+                  <strong id="autoVideoBitrate">—</strong>
+                </div>
+                <p class="pane-hint"><svg class="icon"><use href="#i-info"></use></svg>目标大小模式会用两遍编码：第一遍分析画面，第二遍精细编码，体积更贴近目标。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-divider"></div>
+
+          <div class="subsection">
+            <div class="subsection-head">
+              <div>
+                <h3>画面与声音</h3>
+                <p>保持默认即可，也可以按需精调。</p>
+              </div>
+            </div>
+            <div class="control-grid">
+              <div class="control-field">
+                <label for="resolutionSelect">输出分辨率</label>
+                <div class="select-wrap">
+                  <select id="resolutionSelect"></select>
+                </div>
+                <p class="field-hint" id="resolutionHint">保持原始宽高比，不会放大视频</p>
+              </div>
+              <div class="control-field">
+                <label for="fpsSelect">输出帧率</label>
+                <div class="select-wrap">
+                  <select id="fpsSelect"></select>
+                </div>
+                <p class="field-hint" id="fpsHint">保持视频原有流畅度</p>
+              </div>
+              <div class="control-field">
+                <label for="speedSelect">编码速度</label>
+                <div class="select-wrap">
+                  <select id="speedSelect"></select>
+                </div>
+                <p class="field-hint" id="speedHint">越慢通常越省体积</p>
+              </div>
+              <div class="control-field audio-field">
+                <div class="label-row">
+                  <label for="audioToggle">保留音频</label>
+                  <label class="switch" title="保留或移除音轨">
+                    <input type="checkbox" id="audioToggle" checked>
+                    <span class="switch-track"><span class="switch-thumb"></span></span>
+                    <span class="sr-only">保留音频</span>
+                  </label>
+                </div>
+                <div class="select-wrap audio-select">
+                  <select id="audioBitrateSelect" aria-label="音频码率"></select>
+                </div>
+                <p class="field-hint" id="audioHint">转为 AAC 音频</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="format-strip">
+            <span class="format-strip-label"><svg class="icon"><use href="#i-film"></use></svg>输出格式</span>
+            <div class="format-tags">
+              <b>MP4</b>
+              <i>H.264 视频</i>
+              <i>AAC 音频</i>
+              <i>faststart 网页友好</i>
+            </div>
+            <span class="format-strip-note">兼容性优先</span>
+          </div>
+        </section>
+      </div>
+
+      <!-- 右侧摘要 / 进度 / 结果 -->
+      <aside class="side-col" aria-label="压缩摘要与结果">
+        <section class="panel summary-panel" id="summaryPanel" aria-labelledby="summaryHeading">
+          <div class="summary-view summary-empty" id="summaryEmpty">
+            <div class="empty-art" aria-hidden="true">
+              <span class="empty-ring ring-one"></span>
+              <span class="empty-ring ring-two"></span>
+              <span class="empty-icon"><svg class="icon"><use href="#i-film"></use></svg></span>
+            </div>
+            <span class="eyebrow">压缩摘要</span>
+            <h2 id="summaryHeading">你的压缩方案，<br>会实时出现在这里。</h2>
+            <p>导入视频后，这里会显示目标分辨率、码率、预计体积与压缩进度，完成后可以直接下载。</p>
+            <ul class="empty-list">
+              <li><svg class="icon"><use href="#i-check"></use></svg>三档默认压缩等级，一键套用</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg>输入目标大小，自动反推视频码率</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg>输出自动保存在本机 output 文件夹</li>
+            </ul>
+          </div>
+
+          <div class="summary-view summary-idle" id="summaryIdle" hidden>
+            <div class="summary-head">
+              <span class="eyebrow">压缩摘要</span>
+              <span class="summary-format"><i></i>MP4</span>
+            </div>
+            <div class="summary-preview">
+              <img id="summaryThumb" alt="" hidden>
+              <div class="summary-thumb-fallback" id="summaryThumbFallback">
+                <svg class="icon"><use href="#i-film"></use></svg>
+              </div>
+              <div class="summary-preview-top">
+                <span class="summary-dur"><svg class="icon"><use href="#i-clock"></use></svg><span id="summaryDuration">00:00</span></span>
+                <span class="summary-level-pill" id="summaryLevelPill">均衡</span>
+              </div>
+              <div class="summary-preview-bottom">
+                <strong id="summaryName">视频文件</strong>
+                <span id="summaryModeLabel">画质优先</span>
+              </div>
+            </div>
+
+            <div class="size-transform">
+              <div class="size-side">
+                <small>原文件</small>
+                <strong id="summarySourceSize">—</strong>
+                <span id="summarySourceRes">—</span>
+              </div>
+              <span class="size-arrow" aria-hidden="true">
+                <svg class="icon"><use href="#i-arrow-right"></use></svg>
+              </span>
+              <div class="size-side size-side-result">
+                <small id="summaryEstimateLabel">压缩后约</small>
+                <strong id="summaryEstimate">—</strong>
+                <span id="summaryOutputRes">—</span>
+              </div>
+            </div>
+
+            <dl class="summary-specs">
+              <div><dt>压缩等级</dt><dd id="summaryLevel">—</dd></div>
+              <div><dt>视频参数</dt><dd id="summaryVideo">—</dd></div>
+              <div><dt>音频</dt><dd id="summaryAudio">—</dd></div>
+              <div><dt>编码速度</dt><dd id="summarySpeed">—</dd></div>
+            </dl>
+
+            <div class="summary-warnings" id="summaryWarnings" hidden></div>
+            <div class="summary-error" id="summaryJobError" role="alert" hidden></div>
+            <div class="summary-error" id="summaryError" role="alert" hidden></div>
+
+            <button class="primary-btn" id="startBtn" type="button" disabled>
+              <span id="startBtnText">开始压缩</span>
+              <svg class="icon"><use href="#i-arrow-right"></use></svg>
+            </button>
+            <p class="privacy-line">
+              <svg class="icon"><use href="#i-lock"></use></svg>
+              本地处理 · 视频不会离开你的电脑
+            </p>
+          </div>
+
+          <div class="summary-view summary-progress" id="summaryProgress" hidden>
+            <div class="summary-head">
+              <span class="eyebrow">正在压缩</span>
+              <span class="status-badge is-running"><i></i>处理中</span>
+            </div>
+            <div class="progress-file">
+              <span class="progress-thumb" id="progressThumbWrap">
+                <img id="progressThumb" alt="" hidden>
+                <svg class="icon" id="progressThumbFallback"><use href="#i-film"></use></svg>
+              </span>
+              <div>
+                <strong id="progressFileName">视频文件</strong>
+                <span id="progressPlanLine">—</span>
+              </div>
+            </div>
+            <div class="progress-readout">
+              <div class="progress-number"><strong id="progressPercent">0</strong><span>%</span></div>
+              <div class="progress-phase-wrap">
+                <span class="progress-phase" id="progressPhase" role="status">准备编码…</span>
+                <span class="progress-pass" id="progressPass">第 1 遍 / 共 2 遍</span>
+              </div>
+            </div>
+            <div class="progress-track" id="progressTrack" role="progressbar" aria-label="压缩进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-meta">
+              <div><small>编码速度</small><b id="progressSpeed">—</b></div>
+              <div><small>已用时间</small><b id="progressElapsed">00:00</b></div>
+              <div><small>预计剩余</small><b id="progressEta">计算中</b></div>
+            </div>
+            <div class="progress-note" id="progressNote">
+              <svg class="icon"><use href="#i-info"></use></svg>
+              <span>正在本机编码。两遍编码会多花一点时间，但体积更贴近你的目标。</span>
+            </div>
+            <button class="button-danger-soft" id="cancelBtn" type="button">
+              <svg class="icon"><use href="#i-close"></use></svg>
+              <span id="cancelBtnText">取消压缩</span>
+            </button>
+          </div>
+
+          <div class="summary-view summary-result" id="summaryResult" hidden>
+            <div class="summary-head">
+              <span class="eyebrow">压缩结果</span>
+              <span class="status-badge is-success"><svg class="icon"><use href="#i-check"></use></svg>已完成</span>
+            </div>
+            <div class="result-title-row">
+              <span class="result-check"><svg class="icon"><use href="#i-check"></use></svg></span>
+              <div>
+                <h2 id="resultHeading" tabindex="-1">压缩完成</h2>
+                <p id="resultSummary">体积更小，随时可以下载。</p>
+              </div>
+            </div>
+            <div class="result-saving" id="resultSaving">
+              <div class="result-saving-copy">
+                <small id="resultSavingLabel">比原文件小</small>
+                <strong id="resultSavedPercent">—</strong>
+              </div>
+              <div class="result-saving-side">
+                <span id="resultSavedBytes">—</span>
+                <small>实际压缩效果</small>
+              </div>
+            </div>
+            <div class="result-size-row">
+              <div><small>原文件</small><b id="resultSourceSize">—</b></div>
+              <svg class="icon"><use href="#i-arrow-right"></use></svg>
+              <div><small>压缩后</small><b id="resultSize">—</b></div>
+            </div>
+            <div class="result-file-card">
+              <span class="result-file-icon"><svg class="icon"><use href="#i-film"></use></svg></span>
+              <div class="result-file-copy">
+                <strong id="resultName">—</strong>
+                <span id="resultMeta">—</span>
+              </div>
+            </div>
+            <div class="result-target" id="resultTarget">—</div>
+            <dl class="result-specs">
+              <div><dt>实际分辨率</dt><dd id="resultResolution">—</dd></div>
+              <div><dt>平均视频码率</dt><dd id="resultBitrate">—</dd></div>
+              <div><dt>压缩用时</dt><dd id="resultElapsed">—</dd></div>
+              <div><dt>保存位置</dt><dd>本机 output 文件夹</dd></div>
+            </dl>
+            <a class="primary-btn" id="downloadBtn" href="#" download>
+              <svg class="icon"><use href="#i-download"></use></svg>
+              <span>下载压缩视频</span>
+            </a>
+            <div class="result-actions">
+              <button class="button-soft" id="revealBtn" type="button">
+                <svg class="icon"><use href="#i-folder"></use></svg>打开所在文件夹
+              </button>
+              <button class="button-soft" id="againBtn" type="button">
+                <svg class="icon"><use href="#i-sliders"></use></svg>调整参数再压一版
+              </button>
+            </div>
+            <p class="privacy-line">
+              <svg class="icon"><use href="#i-check"></use></svg>
+              已自动保存一份到项目 output 文件夹
+            </p>
+          </div>
+        </section>
+
+        <div class="privacy-card">
+          <span class="privacy-icon"><svg class="icon"><use href="#i-shield"></use></svg></span>
+          <div>
+            <strong>只在这台电脑上处理</strong>
+            <p>视频通过本机回环地址交给本地服务，不经过任何云端服务器。临时上传只保留在本机，下次启动时会自动清理超过 24 小时的旧文件。</p>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="footer container">
+    <span>帧压 FramePress <span id="appVersion">v1.0.0</span></span>
+    <span>由本地 FFmpeg 驱动 · 断网也能用</span>
+    <span>说明：HDR / 10-bit 素材会转为 8-bit，未做 HDR→SDR 色调映射</span>
+  </footer>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>
