@@ -116,8 +116,11 @@ class FramePressE2ETests(unittest.TestCase):
 
         cls.landscape = cls.fixture_dir / "landscape_1440p.mp4"
         cls.portrait = cls.fixture_dir / "portrait_720p.mp4"
+        cls.short = cls.fixture_dir / "short_720p.mp4"
         make_video(cls.landscape, 2560, 1440, 30, 6.0, True)
         make_video(cls.portrait, 720, 1280, 24, 5.0, False)
+        # 很短的片子最容易在按目标体积反推码率后偏离目标，用来覆盖自动校正分支。
+        make_video(cls.short, 1280, 720, 30, 1.2, True)
 
         environment = os.environ.copy()
         environment["FRAMEPRESS_DATA_DIR"] = str(cls.data_dir)
@@ -157,6 +160,9 @@ class FramePressE2ETests(unittest.TestCase):
         )
         cls.portrait_id, cls.portrait_media = cls.upload_fixture(
             cls.portrait, "竖屏 样片.mp4",
+        )
+        cls.short_id, cls.short_media = cls.upload_fixture(
+            cls.short, "短片 样片.mp4",
         )
 
     @classmethod
@@ -537,7 +543,7 @@ class FramePressE2ETests(unittest.TestCase):
         payload, snapshot, observations = self.run_job(self.landscape_id, settings)
         result = self.assert_done(payload, snapshot)
         probe = self.probe_output(snapshot)
-        target_bytes = int(target_mb * core.MB)
+        target_bytes = int(round(target_mb * core.MB))
         self.assertEqual(payload["plan"]["target"]["sizeBytes"], target_bytes)
         self.assertEqual(payload["plan"]["passes"], 2)
         self.assertLess(abs(result["sizeBytes"] - target_bytes) / target_bytes, 0.05, result)
@@ -550,6 +556,26 @@ class FramePressE2ETests(unittest.TestCase):
         self.assertGreater(result["savedBytes"], 0)
         self.assertTrue(any(item["status"] == "running" for item in observations))
         self.assertTrue(any(item["passes"] == 2 for item in observations))
+        self.assertLessEqual(result["targetCorrections"], core.TARGET_MAX_CORRECTIONS, result)
+
+    def test_08b_target_size_auto_correction(self):
+        target_mb = 0.3
+        settings = {
+            "mode": "target", "targetSizeMB": target_mb, "resolution": "source", "speed": "medium",
+            "fps": "source", "audioEnabled": True, "audioBitrateKbps": 128, "crf": 23,
+        }
+        payload, snapshot, observations = self.run_job(self.short_id, settings, timeout=120)
+        result = self.assert_done(payload, snapshot)
+        target_bytes = int(round(target_mb * core.MB))
+        self.assertEqual(result["targetSizeBytes"], target_bytes)
+        self.assertGreaterEqual(result["targetCorrections"], 0, result)
+        self.assertLessEqual(result["targetCorrections"], core.TARGET_MAX_CORRECTIONS, result)
+        # 自动校正后应该落在目标 ±5% 内；短片在第一遍后通常会偏大 5% 以上。
+        self.assertLess(abs(result["sizeBytes"] - target_bytes) / target_bytes, 0.05, result)
+        self.assertTrue(result["targetHit"], result)
+        if result["targetCorrections"] > 0:
+            phases = [item.get("phase") or "" for item in observations]
+            self.assertTrue(any("自动校正体积" in phase for phase in phases), phases)
 
     def test_09_portrait_target_no_audio_and_fps(self):
         target_mb = 1.0

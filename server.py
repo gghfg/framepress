@@ -140,6 +140,7 @@ class Job:
         self.error: str | None = None
         self.error_detail: list[str] = []
         self.result: dict[str, Any] | None = None
+        self.target_corrections = 0
         self.cancel_requested = False
         self.proc: subprocess.Popen[str] | None = None
         self.created_at = time.time()
@@ -167,6 +168,7 @@ class Job:
                 "phase": self.phase,
                 "pass": self.pass_index,
                 "passes": self.passes,
+                "targetCorrections": self.target_corrections,
                 "speed": self.speed,
                 "elapsedSec": round(elapsed, 1),
                 "etaSec": None if self.eta_sec is None else round(self.eta_sec, 1),
@@ -241,16 +243,18 @@ class Job:
 
     # -- 执行 FFmpeg ------------------------------------------------------
 
-    def _run_command(self, command: list[str], pass_index: int) -> None:
+    def _run_command(self, command: list[str], pass_index: int, phase: str | None = None) -> None:
         self._check_cancel()
         with self.lock:
             self.pass_index = pass_index
-            if self.passes == 2:
+            if phase:
+                self.phase = phase
+            elif self.passes == 2:
                 self.phase = "第 1 遍 · 分析画面" if pass_index == 1 else "第 2 遍 · 精细编码"
             else:
                 self.phase = "正在编码"
         self.state.log(
-            f"任务 {self.id[:8]}：开始第 {pass_index}/{self.passes} 遍编码"
+            f"任务 {self.id[:8]}：{phase or f'开始第 {pass_index}/{self.passes} 遍编码'}"
             f"（{self.plan['width']}×{self.plan['height']}）"
         )
 
@@ -361,6 +365,30 @@ class Job:
             self._check_cancel()
             if not temp_output.exists() or temp_output.stat().st_size <= 0:
                 raise JobFailed("编码结束但没有生成有效的输出文件，请重试。")
+            # 目标体积匹配：两遍编码只是第一步。实际体积偏离目标时，按差值微调视频码率并
+            # 重跑第二遍（第一遍的分析日志仍可复用），最多自动校正 TARGET_MAX_CORRECTIONS 次。
+            if self.plan.get("mode") == "target":
+                for attempt in range(1, core.TARGET_MAX_CORRECTIONS + 1):
+                    self._check_cancel()
+                    actual = temp_output.stat().st_size
+                    next_kbps = core.corrected_target_bitrate(self.plan, actual)
+                    if next_kbps is None:
+                        break
+                    self.plan["videoBitrateKbps"] = next_kbps
+                    with self.lock:
+                        self.target_corrections = attempt
+                    self.state.log(
+                        f"任务 {self.id[:8]}：实际 {actual / core.MB:.3f} MB 偏离目标，"
+                        f"自动校正视频码率为 {next_kbps} kbps（第 {attempt} 次）"
+                    )
+                    correction = core.build_ffmpeg_commands(
+                        self.plan, self.source_path, temp_output, passlog,
+                    )[-1]
+                    self._run_command(correction, 2, phase=f"自动校正体积（第 {attempt} 次）")
+                    self._check_cancel()
+                self._check_cancel()
+                if not temp_output.exists() or temp_output.stat().st_size <= 0:
+                    raise JobFailed("自动校正后没有生成有效的输出文件，请重试。")
             self._set(phase="正在整理输出…", progress=99.5)
             result = self.state.publish_output(self, temp_output)
             elapsed = max(0.0, time.monotonic() - started)
@@ -568,6 +596,7 @@ class AppState:
             "targetSizeBytes": target_bytes,
             "targetDeltaPercent": target_delta,
             "targetHit": abs(target_delta) <= 5.0 if target_delta is not None else None,
+            "targetCorrections": getattr(job, "target_corrections", 0),
             "elapsedSec": round(elapsed, 1),
         }
 

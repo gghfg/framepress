@@ -31,6 +31,11 @@ MIN_TARGET_MB = 0.1
 MAX_TARGET_MB = 20 * 1024
 MIN_CRF = 14
 MAX_CRF = 35
+# 目标体积匹配：两遍编码后若偏差超过该比例，就微调视频码率再跑一遍第二遍。
+TARGET_CORRECTION_TOLERANCE = 0.02
+TARGET_MAX_CORRECTIONS = 2
+# 实际明显小于目标通常是因为画面太简单、编码器用不满码率，继续加码率意义不大。
+TARGET_UNDERSHOOT_ATTEMPT = 0.12
 
 ALLOWED_EXTENSIONS = {
     ".mp4", ".m4v", ".mov", ".mkv", ".avi", ".webm", ".flv",
@@ -651,6 +656,33 @@ def calculate_plan(settings: Any, media: dict[str, Any]) -> dict[str, Any]:
         "videoCodec": "h264",
         "audioCodec": "aac" if audio_included else None,
     }
+
+
+def corrected_target_bitrate(plan: dict[str, Any], actual_bytes: int) -> int | None:
+    """根据实际输出体积，给目标体积模式的下一次第二遍编码算出新码率。
+
+    返回 None 表示不需要 / 无法继续校正：不是目标体积模式、偏差已在容差内、
+    画面过于简单导致明显小于目标，或码率已经顶到上下限。
+    """
+    if plan.get("mode") != "target" or int(plan.get("passes", 1)) != 2:
+        return None
+    target = plan.get("target") or {}
+    target_bytes = int(target.get("sizeBytes") or 0)
+    duration = float((plan.get("source") or {}).get("durationSec") or 0)
+    current = plan.get("videoBitrateKbps")
+    if target_bytes <= 0 or duration <= 0 or actual_bytes <= 0 or current is None:
+        return None
+    current = int(current)
+    drift = (int(actual_bytes) - target_bytes) / target_bytes
+    if abs(drift) <= TARGET_CORRECTION_TOLERANCE:
+        return None
+    if drift < -TARGET_UNDERSHOOT_ATTEMPT:
+        return None
+    # 把体积差换算成码率差（kbps）：多出来的体积就降码率，少了的就加码率。
+    delta_kbps = (int(actual_bytes) - target_bytes) * 8 / duration / 1000
+    proposed = int(round(current - delta_kbps))
+    proposed = max(MIN_VIDEO_KBPS, min(MAX_VIDEO_KBPS, proposed))
+    return proposed if proposed != current else None
 
 
 # ---------------------------------------------------------------------------

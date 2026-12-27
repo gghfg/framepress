@@ -13,11 +13,11 @@
     progress: 'summaryProgress',
     result: 'summaryResult',
   };
-  const modeLabels = { quality: '画质优先', bitrate: '指定码率', target: '目标大小' };
+  const modeLabels = { quality: '画质优先', bitrate: '指定码率', target: '目标体积' };
   const modeHints = {
     quality: '固定画质，按画面复杂度自动分配码率；不用猜码率，体积由画面决定。',
     bitrate: '由你指定平均视频码率，两遍编码会尽量贴近这个数值。',
-    target: '输入希望的最终文件大小，工具自动反推视频码率，并用两遍编码贴近目标体积。',
+    target: '输入希望的最终文件大小，工具自动反推码率；两遍编码后如果偏差超过 2%，会自动微调码率再编码。',
   };
   const speedShort = { veryslow: '极致', slow: '慢速', medium: '标准', fast: '快速', veryfast: '极速' };
   const speedHints = {
@@ -505,8 +505,14 @@
     state.fps = 'source';
     state.audioEnabled = true;
     state.audioBitrateKbps = Number(preset.audioBitrateKbps);
-    state.videoBitrateKbps = defaultBitrateFor(preset);
-    state.targetSizeMB = defaultTargetFor();
+    // 切换等级时保留用户在当前模式里已经填好的目标：指定码率 / 目标体积是明确的压缩目标，
+    // 不应该因为换一档画质、分辨率与编码速度就被重置成默认值。
+    const keepBitrate = keepMode && state.mode === 'bitrate'
+      && state.videoBitrateKbps !== null && Number.isFinite(Number(state.videoBitrateKbps));
+    const keepTarget = keepMode && state.mode === 'target'
+      && state.targetSizeMB !== null && Number.isFinite(Number(state.targetSizeMB));
+    state.videoBitrateKbps = keepBitrate ? Number(state.videoBitrateKbps) : defaultBitrateFor(preset);
+    state.targetSizeMB = keepTarget ? Number(state.targetSizeMB) : defaultTargetFor();
     if (!keepMode) state.mode = 'quality';
     if (!silent) {
       state.jobError = null;
@@ -1230,9 +1236,11 @@
     $('cancelBtnText').textContent = '取消压缩';
     const note = $('progressNote').querySelector('span');
     if (note) {
-      note.textContent = plan.passes === 2
-        ? '正在本机编码。两遍编码会多花一点时间，但体积更贴近你的目标。'
-        : '正在本机编码。画质优先（CRF）模式按画面复杂度分配码率，完成时间取决于视频长度与编码速度。';
+      note.textContent = plan.mode === 'target'
+        ? '正在本机编码。两遍编码后如果实际体积与目标偏差超过 2%，会自动微调码率再编码，最多校正 2 次。'
+        : plan.passes === 2
+          ? '正在本机编码。两遍编码会多花一点时间，但体积更贴近你的目标。'
+          : '正在本机编码。画质优先（CRF）模式按画面复杂度分配码率，完成时间取决于视频长度与编码速度。';
     }
   }
 
@@ -1246,6 +1254,8 @@
     const passText = $('progressPass');
     if (job.status === 'queued') {
       passText.textContent = '正在排队';
+    } else if (Number(job.targetCorrections) > 0) {
+      passText.textContent = `体积已自动校正 ${job.targetCorrections} 次`;
     } else if (Number(job.passes) > 1 && Number(job.pass) > 0) {
       passText.textContent = `第 ${job.pass} 遍 / 共 ${job.passes} 遍`;
     } else if (Number(job.passes) > 1) {
@@ -1407,13 +1417,14 @@
     const targetBytes = Number(result.targetSizeBytes) || 0;
     const targetDelta = Number(result.targetDeltaPercent);
     const hasTarget = targetBytes > 0;
+    const corrections = Number(result.targetCorrections) || 0;
 
     if (savedBytes > 0) {
       $('resultSavingLabel').textContent = '比原文件小';
       $('resultSavedPercent').textContent = `−${Math.abs(savedPercent).toFixed(1)}%`;
       $('resultSavedBytes').textContent = `省下 ${formatSize(savedBytes)}`;
       $('resultSummary').textContent = hasTarget && result.targetHit
-        ? '目标命中，体积控制得很准。'
+        ? (corrections > 0 ? `目标命中，已自动校正 ${corrections} 次。` : '目标命中，体积控制得很准。')
         : `比原文件小了 ${formatSize(savedBytes)}，可以直接下载。`;
     } else if (savedBytes < 0) {
       $('resultSavingLabel').textContent = '比原文件大';
@@ -1442,12 +1453,20 @@
       const hit = Boolean(result.targetHit);
       const sign = Number.isFinite(targetDelta) && targetDelta > 0 ? '+' : '';
       const deltaText = Number.isFinite(targetDelta) ? `${sign}${targetDelta.toFixed(1)}%` : '—';
-      const message = `目标 ${formatSize(targetBytes)} · 实际 ${formatSize(result.sizeBytes)} · 偏差 ${deltaText}，${hit ? '命中目标（±5% 以内）' : '未能完全命中，已尽量贴近'}`;
+      const verdict = hit
+        ? '命中目标（±5% 以内）'
+        : Number.isFinite(targetDelta) && targetDelta < 0
+          ? '小于目标（画面较简单时编码器可能用不满目标体积）'
+          : '高于目标，已尽量贴近';
+      const correctionNote = corrections > 0 ? ` · 已自动校正 ${corrections} 次` : '';
+      const message = `目标 ${formatSize(targetBytes)} · 实际 ${formatSize(result.sizeBytes)} · 偏差 ${deltaText}，${verdict}${correctionNote}`;
       const icon = hit ? 'check' : 'alert';
       targetNode.classList.add(hit ? 'is-success' : 'is-warning');
       targetNode.append(createIcon(icon), spanEl('', message));
       if (!hit) {
-        $('resultSummary').textContent = '压缩已完成，实际体积与目标略有偏差。';
+        $('resultSummary').textContent = Number.isFinite(targetDelta) && targetDelta < 0
+          ? '压缩完成。画面较简单或目标偏大，实际体积小于目标，无法继续用满目标体积。'
+          : '压缩完成，实际体积高于目标；可以调小目标，或降低分辨率 / 码率后重试。';
       }
     } else {
       const bitrateText = result.videoBitrateKbps ? formatBitrate(result.videoBitrateKbps) : '—';
@@ -1563,7 +1582,8 @@
     $('levelGrid').addEventListener('click', (event) => {
       const card = event.target.closest('.level-card');
       if (!card || state.active || state.starting) return;
-      applyLevel(card.dataset.level);
+      // 切换压缩等级只更新编码参数，不应把用户正在使用的目标体积 / 指定码率模式悄悄切回画质优先。
+      applyLevel(card.dataset.level, { keepMode: true });
     });
     $('levelGrid').addEventListener('keydown', (event) => {
       const keys = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
@@ -1579,7 +1599,7 @@
       else if (event.key === 'End') nextIndex = cards.length - 1;
       const next = cards[nextIndex];
       next.focus();
-      if (next.dataset.level !== state.level) applyLevel(next.dataset.level);
+      if (next.dataset.level !== state.level) applyLevel(next.dataset.level, { keepMode: true });
     });
 
     $('modeTabs').addEventListener('click', (event) => {

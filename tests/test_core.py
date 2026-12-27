@@ -280,6 +280,69 @@ class PlanTests(unittest.TestCase):
             )
 
 
+class TargetCorrectionTests(unittest.TestCase):
+    """目标体积匹配：两遍编码后按实际体积计算下一次第二遍的新码率。"""
+
+    def target_plan(self, target_mb=20.0):
+        return core.calculate_plan(
+            {"mode": "target", "targetSizeMB": target_mb, "resolution": "source", "speed": "medium",
+             "fps": "source", "audioEnabled": True, "audioBitrateKbps": 128, "crf": 23},
+            sample_media(),
+        )
+
+    def test_within_tolerance_needs_no_correction(self):
+        plan = self.target_plan()
+        target = plan["target"]["sizeBytes"]
+        self.assertIsNone(core.corrected_target_bitrate(plan, int(target * 1.015)))
+        self.assertIsNone(core.corrected_target_bitrate(plan, int(target * 0.985)))
+        self.assertIsNone(core.corrected_target_bitrate(plan, target))
+
+    def test_overshoot_lowers_video_bitrate(self):
+        plan = self.target_plan()
+        target = plan["target"]["sizeBytes"]
+        actual = int(target * 1.10)
+        expected = round(plan["videoBitrateKbps"] - (actual - target) * 8 / 20.0 / 1000)
+        self.assertEqual(core.corrected_target_bitrate(plan, actual), expected)
+        self.assertLess(expected, plan["videoBitrateKbps"])
+
+    def test_small_undershoot_raises_video_bitrate(self):
+        plan = self.target_plan()
+        target = plan["target"]["sizeBytes"]
+        actual = int(target * 0.95)
+        corrected = core.corrected_target_bitrate(plan, actual)
+        self.assertIsNotNone(corrected)
+        self.assertGreater(corrected, plan["videoBitrateKbps"])
+
+    def test_large_undershoot_is_not_chased(self):
+        # 画面太简单时编码器用不满目标体积，硬加码率也只会得到差不多大小的文件。
+        plan = self.target_plan()
+        target = plan["target"]["sizeBytes"]
+        self.assertIsNone(core.corrected_target_bitrate(plan, int(target * 0.80)))
+
+    def test_correction_clamps_to_minimum_bitrate(self):
+        plan = self.target_plan(target_mb=0.5)
+        target = plan["target"]["sizeBytes"]
+        self.assertEqual(core.corrected_target_bitrate(plan, int(target * 4)), core.MIN_VIDEO_KBPS)
+
+    def test_only_target_mode_is_corrected(self):
+        target_plan = self.target_plan()
+        target = target_plan["target"]["sizeBytes"]
+        quality = core.calculate_plan(quality_settings(), sample_media())
+        self.assertIsNone(core.corrected_target_bitrate(quality, int(target * 1.2)))
+        bitrate = core.calculate_plan(
+            {"mode": "bitrate", "videoBitrateKbps": 2500, "resolution": "source", "speed": "medium",
+             "fps": "source", "audioEnabled": True, "audioBitrateKbps": 128, "crf": 23},
+            sample_media(),
+        )
+        self.assertIsNone(core.corrected_target_bitrate(bitrate, int(target * 1.2)))
+
+    def test_invalid_measurements_are_ignored(self):
+        plan = self.target_plan()
+        self.assertIsNone(core.corrected_target_bitrate(plan, 0))
+        self.assertIsNone(core.corrected_target_bitrate({**plan, "source": {**plan["source"], "durationSec": 0}}, 123))
+        self.assertIsNone(core.corrected_target_bitrate({**plan, "target": None}, 123))
+
+
 class FilterAndCommandTests(unittest.TestCase):
     def test_filters_only_when_needed(self):
         plan = core.calculate_plan(quality_settings(), sample_media())

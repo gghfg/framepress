@@ -24,6 +24,11 @@ const MAX_TARGET_MB = 20 * 1024;
 const MIN_CRF = 14;
 const MAX_CRF = 35;
 const OVERHEAD = 0.985;
+// 目标体积匹配：两遍编码后若偏差超过该比例，就微调视频码率再跑第二遍。
+const TARGET_CORRECTION_TOLERANCE = 0.02;
+const TARGET_MAX_CORRECTIONS = 2;
+// 实际明显小于目标通常是因为画面太简单、编码器用不满码率，继续加码率意义不大。
+const TARGET_UNDERSHOOT_ATTEMPT = 0.12;
 
 const ALLOWED_EXTENSIONS = ['.mp4', '.m4v', '.mov', '.mkv', '.avi', '.webm', '.flv', '.wmv', '.mpg', '.mpeg', '.ts', '.mts', '.m2ts', '.3gp'];
 const RESOLUTIONS = [
@@ -71,7 +76,7 @@ const PRESETS = {
 const RESOLUTION_VALUES = new Set(RESOLUTIONS.map((item) => item.value));
 const SPEED_VALUES = new Set(SPEEDS.map((item) => item.value));
 const FPS_VALUES = new Set(FPS_CHOICES.map((item) => item.value));
-const MODE_LABELS = { quality: '画质优先', bitrate: '指定码率', target: '目标大小' };
+const MODE_LABELS = { quality: '画质优先', bitrate: '指定码率', target: '目标体积' };
 
 class AppError extends Error {
   constructor(message, status = 422) {
@@ -355,6 +360,21 @@ function buildCommands(plan, inputName) {
     return [first, second];
   }
   return [[...head, ...videoMap, ...videoCodec, ...audioArgs, ...finish]];
+}
+
+function correctedTargetBitrate(plan, actualBytes) {
+  if (!plan || plan.mode !== 'target' || plan.passes !== 2 || !plan.target) return null;
+  const targetBytes = Number(plan.target.sizeBytes) || 0;
+  const duration = Number((plan.source && plan.source.durationSec) || 0);
+  const current = Number(plan.videoBitrateKbps);
+  if (!(targetBytes > 0) || !(duration > 0) || !(actualBytes > 0) || !Number.isFinite(current)) return null;
+  const drift = (actualBytes - targetBytes) / targetBytes;
+  if (Math.abs(drift) <= TARGET_CORRECTION_TOLERANCE) return null;
+  if (drift < -TARGET_UNDERSHOOT_ATTEMPT) return null;
+  // 把体积差换算成码率差（kbps）：多出来的体积就降码率，少了的就加码率。
+  const deltaKbps = (actualBytes - targetBytes) * 8 / duration / 1000;
+  const proposed = Math.round(Math.max(MIN_VIDEO_KBPS, Math.min(MAX_VIDEO_KBPS, current - deltaKbps)));
+  return proposed !== Math.round(current) ? proposed : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -682,6 +702,7 @@ function jobSnapshot(job) {
     phase: job.phase,
     pass: job.passIndex,
     passes: job.passes,
+    targetCorrections: job.corrections || 0,
     speed: job.speed ?? null,
     elapsedSec: roundTo(elapsed, 1),
     etaSec: job.etaSec === null || job.etaSec === undefined ? null : roundTo(job.etaSec, 1),
@@ -706,6 +727,7 @@ function startJob(fileId, settings) {
     plan,
     passes: plan.passes,
     passIndex: 0,
+    corrections: 0,
     status: 'queued',
     progress: 0,
     phase: '排队中',
@@ -811,6 +833,34 @@ async function runJob(job) {
     }
     if (job.cancelled) throw new CancelledError();
 
+    // 目标体积匹配：两遍编码只是第一步。实际体积偏离目标超过容差时，按体积差微调
+    // 视频码率，并复用第一遍的分析日志重跑第二遍，最多自动校正 TARGET_MAX_CORRECTIONS 次。
+    if (job.plan.mode === 'target') {
+      for (let attempt = 1; attempt <= TARGET_MAX_CORRECTIONS; attempt += 1) {
+        if (job.cancelled) throw new CancelledError();
+        const current = await instance.readFile('output.mp4');
+        const actualBytes = current instanceof Uint8Array ? current.byteLength : new Uint8Array(current).byteLength;
+        const nextKbps = correctedTargetBitrate(job.plan, actualBytes);
+        if (nextKbps === null) break;
+        job.plan.videoBitrateKbps = nextKbps;
+        job.corrections = attempt;
+        job.passIndex = 2;
+        job.phase = `自动校正体积（第 ${attempt} 次）`;
+        job._passStartedAt = performance.now();
+        currentLogs = [];
+        const correctionCommands = buildCommands(job.plan, inputName);
+        const code = await instance.exec(correctionCommands[correctionCommands.length - 1]);
+        if (job.cancelled) throw new CancelledError();
+        if (code !== 0) {
+          const detail = errorFromLogs();
+          job.errorDetail = currentLogs.slice(-6);
+          throw new Error(detail || '自动校正体积失败，请重试或更换视频。');
+        }
+        job.progress = Math.max(job.progress, 99);
+      }
+    }
+    if (job.cancelled) throw new CancelledError();
+
     if (activeJob === job) activeJob = null;
     job.progress = 99.5;
     job.phase = '正在整理输出…';
@@ -862,6 +912,7 @@ async function runJob(job) {
       targetSizeBytes: targetBytes,
       targetDeltaPercent: targetDelta,
       targetHit: targetDelta === null ? null : Math.abs(targetDelta) <= 5.0,
+      targetCorrections: job.corrections || 0,
       elapsedSec: roundTo(job.elapsedSec, 1),
     };
     job.result = result;
